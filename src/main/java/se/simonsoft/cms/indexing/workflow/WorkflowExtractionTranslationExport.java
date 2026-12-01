@@ -55,6 +55,14 @@ public class WorkflowExtractionTranslationExport extends WorkflowExtraction {
 			if (trackingUrl != null && trackingUrl.startsWith("https://")) {
 				fields.setField("embd_" + input.getWorkflow() + "_trackingurl", trackingUrl);
 			}
+			// CMS-2070 Target locales of the package (COTI locales), space separated.
+			if (options.getProgress().getParams().containsKey("targetlocales")) {
+				fields.setField("embd_" + input.getWorkflow() + "_targetlocales", options.getProgress().getParams().get("targetlocales"));
+			}
+			// CMS-2055 The webhook recipient confirmed the TMS import.
+			if (options.getProgress().getParams().containsKey("importconfirmed")) {
+				fields.setField("embd_" + input.getWorkflow() + "_importconfirmed", options.getProgress().getParams().get("importconfirmed"));
+			}
 		}
 	}
 	

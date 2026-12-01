@@ -58,10 +58,12 @@ public class WorkflowIndexingTest {
 		assertTrue(fields.containsKey("embd_translationexport_packageurl"));
 		assertEquals("AFN0WB", fields.getFieldValue("embd_translationexport_project"));
 		assertFalse(fields.containsKey("embd_translationexport_trackingurl"));
+		assertFalse(fields.containsKey("embd_translationexport_targetlocales"));
+		assertFalse(fields.containsKey("embd_translationexport_importconfirmed"));
 	}
 
 	private String getTranslationExportTrackingJson(String trackingUrl) {
-		return "{\"status\":\"succeeded\",\"complete\":true,\"workflow\":\"translationexport\",\"itemid\":\"x-svn://demo-dev.simonsoftcms.se/svn/demo1?p=664\",\"executionid\":\"arn:aws:states:eu-west-1:518993259802:execution:cms-demo-dev-translationexport-v1:841138e5-02e6-4f85-8a1d-5c26c3d005b6\",\"options\":{\"project\":\"AFN0WB\",\"pdf\":\"NONE\",\"delivery\":{\"type\":\"webhook\",\"params\":{\"name\":\"Claude\",\"url\":\"https://api.anthropic.com/v1/claude_code/routines/trig_01/fire\",\"textfield\":\"text\",\"trackingurl\":\"/claude_code_session_url\"},\"headers\":{}},\"progress\":{\"params\":{\"packagename\":\"2021-02-25T151347Z-demo1-AFN0WB\",\"webhookresponsebody\":\"{}\",\"trackingurl\":\"" + trackingUrl + "\"}}},\"userid\":\"takesson\"}";
+		return "{\"status\":\"succeeded\",\"complete\":true,\"workflow\":\"translationexport\",\"itemid\":\"x-svn://demo-dev.simonsoftcms.se/svn/demo1?p=664\",\"executionid\":\"arn:aws:states:eu-west-1:518993259802:execution:cms-demo-dev-translationexport-v1:841138e5-02e6-4f85-8a1d-5c26c3d005b6\",\"options\":{\"project\":\"AFN0WB\",\"pdf\":\"NONE\",\"delivery\":{\"type\":\"webhook\",\"params\":{\"name\":\"Claude\",\"url\":\"https://api.anthropic.com/v1/claude_code/routines/trig_01/fire\",\"textfield\":\"text\",\"trackingurl\":\"/claude_code_session_url\"},\"headers\":{}},\"progress\":{\"params\":{\"packagename\":\"2021-02-25T151347Z-demo1-AFN0WB\",\"targetlocales\":\"de-DE fr-FR\",\"webhookresponsebody\":\"{}\",\"importconfirmed\":\"true\",\"trackingurl\":\"" + trackingUrl + "\"}}},\"userid\":\"takesson\"}";
 	}
 
 	@Test
@@ -73,6 +75,8 @@ public class WorkflowIndexingTest {
 		assertEquals("https://claude.ai/code/session_01HJ", fields.getFieldValue("embd_translationexport_trackingurl"));
 		assertEquals("Claude", fields.getFieldValue("embd_translationexport_delivery_name"));
 		assertEquals("2021-02-25T151347Z-demo1-AFN0WB", fields.getFieldValue("embd_translationexport_packagename"));
+		assertEquals("de-DE fr-FR", fields.getFieldValue("embd_translationexport_targetlocales"));
+		assertEquals("true", fields.getFieldValue("embd_translationexport_importconfirmed"));
 	}
 
 	@Test
