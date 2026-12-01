@@ -48,7 +48,12 @@ public class WorkflowExtractionTranslationExport extends WorkflowExtraction {
 				fields.setField("embd_" + input.getWorkflow() + "_packagename", options.getProgress().getParams().get("packagename"));				
 			}
 			if (options.getProgress().getParams().containsKey("packagepath")) {
-				fields.setField("embd_" + input.getWorkflow() + "_packagepath", options.getProgress().getParams().get("packagepath"));				
+				fields.setField("embd_" + input.getWorkflow() + "_packagepath", options.getProgress().getParams().get("packagepath"));
+			}
+			// CMS-2119 URL where the webhook recipient's job can be followed, e.g. a Claude session.
+			String trackingUrl = options.getProgress().getParams().get("trackingurl");
+			if (trackingUrl != null && trackingUrl.startsWith("https://")) {
+				fields.setField("embd_" + input.getWorkflow() + "_trackingurl", trackingUrl);
 			}
 		}
 	}
