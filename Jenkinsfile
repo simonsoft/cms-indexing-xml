@@ -19,8 +19,14 @@
  *   <version>${revision}</version>
  *   <properties><revision>4.1-SNAPSHOT</revision></properties>
  *
- * Maven runs inside withMaven so Jenkins records consumed dependencies,
- * produced artifacts, fingerprints, and the Pipeline Maven dependency graph.
+ * Maven runs once per build, inside withMaven so Jenkins records consumed
+ * dependencies, produced artifacts, fingerprints, and the Pipeline Maven
+ * dependency graph. Deploying builds run 'clean deploy -DdeployAtEnd=true': every
+ * module is built and tested first, and nothing is uploaded unless all of them pass.
+ *
+ * The post block reports Testcontainers containers that the build left running, in
+ * the log and to Slack (Slack Notification plugin). It removes them where the node has
+ * /etc/jenkins-builder/remove-leftover-test-containers; otherwise the podman-reaper job does.
  *
  * withMaven gets the Jenkins tool installations (Manage Jenkins -> Tools), both
  * installed automatically: 'maven-3.9' from Apache, 'jdk-21' from adoptium.net
@@ -101,31 +107,110 @@ pipeline {
                     env.BUILD_VERSION = buildVersion
                     // Only PR and tag builds override the committed revision.
                     env.MAVEN_REVISION_ARG = (buildVersion == committedVersion) ? '' : "-Drevision=${buildVersion}"
+                    // One Maven run per build. deployAtEnd uploads only after every module
+                    // has passed, so a failing module publishes nothing.
+                    env.MAVEN_GOALS = (buildKind == 'branch') ? 'clean verify' : 'clean deploy -DdeployAtEnd=true'
                     currentBuild.displayName = "#${env.BUILD_NUMBER} ${buildVersion}"
 
                     echo "Build kind: ${buildKind}"
                     echo "Maven version: ${buildVersion}"
                 }
+
+                // Register this build as active on the node: start time and URL. The
+                // post block and the podman-reaper job use it to tell left-over
+                // test containers from containers that a running build still uses.
+                // Nodes without rootless Podman are skipped.
+                sh '''
+                    set +x
+                    dir=/run/user/$(id -u)/jenkins-active-builds
+                    if command -v podman > /dev/null && [ -d "/run/user/$(id -u)" ]; then
+                        mkdir -p "$dir"
+                        echo "$(date +%s) $BUILD_URL" > "$dir/$BUILD_TAG"
+                    fi
+                '''
             }
         }
 
-        stage('Verify') {
+        stage('Build') {
             steps {
                 withMaven(maven: env.MAVEN_TOOL, jdk: env.JDK_TOOL, traceability: true) {
-                    sh 'mvn ${MAVEN_REVISION_ARG} clean verify'
+                    sh 'mvn ${MAVEN_REVISION_ARG} ${MAVEN_GOALS}'
                 }
             }
         }
+    }
 
-        stage('Deploy Maven artifacts') {
-            when {
-                expression { env.BUILD_KIND != 'branch' }
-            }
-            steps {
-                withMaven(maven: env.MAVEN_TOOL, jdk: env.JDK_TOOL, traceability: true) {
-                    // Verify has already run. Maven still executes the lifecycle needed
-                    // for deploy, but tests are not run a second time.
-                    sh 'mvn ${MAVEN_REVISION_ARG} -DskipTests deploy'
+    post {
+        always {
+            script {
+                // Testcontainers (Quarkus dev services) runs without Ryuk, so a build
+                // that is aborted or killed can leave its containers running. Maven has
+                // exited here: a Testcontainers container created since this build
+                // started and still running is a leftover, unless another build was
+                // active on the node at the same time.
+                //
+                // The build removes its leftovers only when no other build is active and
+                // the node allows it with the file below (the EC2 builder image creates
+                // it). Elsewhere it only reports them, so this Jenkinsfile runs unchanged
+                // on the controller and on builders.
+                def report = sh(returnStdout: true, script: '''
+                    set +x
+                    rt=/run/user/$(id -u)
+                    dir=$rt/jenkins-active-builds
+                    own=$dir/$BUILD_TAG
+                    [ -f "$own" ] || exit 0
+                    start=$(cut -d' ' -f1 "$own")
+                    rm -f "$own"
+                    export XDG_RUNTIME_DIR=$rt
+                    ids=''
+                    for id in $(podman ps -q --filter label=org.testcontainers=true); do
+                        # The container may stop between ps and inspect.
+                        created=$(podman inspect -f '{{.Created.Unix}}' "$id") || continue
+                        if [ "$created" -ge "$start" ]; then
+                            echo "container $(podman inspect -f '{{.Name}} {{.ImageName}} created {{.Created}}' "$id" || echo "$id")"
+                            ids="$ids $id"
+                        fi
+                    done
+                    others=0
+                    for f in "$dir"/*; do
+                        if [ -f "$f" ]; then
+                            echo "other $(cut -d' ' -f2- "$f")"
+                            others=1
+                        fi
+                    done
+                    if [ -n "$ids" ] && [ "$others" = 0 ] && [ -f /etc/jenkins-builder/remove-leftover-test-containers ]; then
+                        if podman rm -f $ids > /dev/null; then echo removed; else echo remove-failed; fi
+                    fi
+                ''').trim()
+
+                def leftovers = []
+                def others = []
+                def outcome = ''
+                for (line in report.readLines()) {
+                    if (line.startsWith('container ')) {
+                        leftovers << line.substring('container '.length())
+                    } else if (line.startsWith('other ')) {
+                        others << line.substring('other '.length())
+                    } else if (line in ['removed', 'remove-failed']) {
+                        outcome = line
+                    }
+                }
+
+                if (leftovers) {
+                    def owner = others ?
+                        "this build or a build that ran at the same time:\n${others.join('\n')}" :
+                        'this build'
+                    def action = outcome == 'removed' ? 'The build removed them.' :
+                        outcome == 'remove-failed' ? 'Removing them failed; remove them by hand.' :
+                        'They stay until the podman-reaper job removes them.'
+                    def message = "Test containers left running after <${env.BUILD_URL}|${env.JOB_NAME} #${env.BUILD_NUMBER}> " +
+                        "(${currentBuild.currentResult}), started by ${owner}\n" +
+                        leftovers.join('\n') + '\n' + action
+                    echo message
+                    slackSend(color: 'warning', message: message)
+                    if (!others) {
+                        unstable('Test containers were left running')
+                    }
                 }
             }
         }
