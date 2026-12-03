@@ -143,11 +143,9 @@ pipeline {
     post {
         always {
             script {
-                // Testcontainers (Quarkus dev services) runs without Ryuk, so a build
-                // that is aborted or killed can leave its containers running. Maven has
-                // exited here: a Testcontainers container created since this build
-                // started and still running is a leftover, unless another build was
-                // active on the node at the same time.
+                // Ryuk may still be cleaning up after Maven exits. Allow normal cleanup
+                // to finish before reporting containers created since this build started
+                // as leftovers, unless another build was active on the node at the same time.
                 //
                 // The build removes its leftovers only when no other build is active and
                 // the node allows it with the file below (the EC2 builder image creates
@@ -160,20 +158,29 @@ pipeline {
                     own=$dir/$BUILD_TAG
                     [ -f "$own" ] || exit 0
                     start=$(cut -d' ' -f1 "$own")
-                    rm -f "$own"
+                    trap 'rm -f "$own"' EXIT
                     export XDG_RUNTIME_DIR=$rt
-                    ids=''
-                    for id in $(podman ps -q --filter label=org.testcontainers=true); do
-                        # The container may stop between ps and inspect.
-                        created=$(podman inspect -f '{{.Created.Unix}}' "$id") || continue
-                        if [ "$created" -ge "$start" ]; then
-                            echo "container $(podman inspect -f '{{.Name}} {{.ImageName}} created {{.Created}}' "$id" || echo "$id")"
-                            ids="$ids $id"
-                        fi
+                    deadline=$(($(date +%s) + 30))
+                    while :; do
+                        ids=''
+                        running=$(podman ps -q --filter label=org.testcontainers=true)
+                        for id in $running; do
+                            # The container may stop between ps and inspect.
+                            created=$(podman inspect -f '{{.Created.Unix}}' "$id") || continue
+                            if [ "$created" -ge "$start" ]; then
+                                ids="$ids $id"
+                            fi
+                        done
+                        [ -z "$ids" ] && break
+                        [ "$(date +%s)" -ge "$deadline" ] && break
+                        sleep 2
+                    done
+                    for id in $ids; do
+                        echo "container $(podman inspect -f '{{.Name}} {{.ImageName}} created {{.Created}}' "$id" || echo "$id")"
                     done
                     others=0
                     for f in "$dir"/*; do
-                        if [ -f "$f" ]; then
+                        if [ "$f" != "$own" ] && [ -f "$f" ]; then
                             echo "other $(cut -d' ' -f2- "$f")"
                             others=1
                         fi
