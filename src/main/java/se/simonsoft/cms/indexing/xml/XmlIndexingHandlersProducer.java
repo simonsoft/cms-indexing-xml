@@ -59,6 +59,7 @@ import se.simonsoft.cms.item.indexing.IdStrategy;
 import se.simonsoft.cms.item.inspection.CmsChangesetReader;
 import se.simonsoft.cms.xmlsource.SaxonConfiguration;
 import se.simonsoft.cms.xmlsource.handler.XmlSourceReader;
+import se.simonsoft.cms.xmlsource.handler.s9api.XmlSourceReaderS9api;
 import se.simonsoft.cms.xmlsource.transform.TransformStylesheetSource;
 import se.simonsoft.cms.xmlsource.transform.TransformStylesheetSourceConfig;
 import se.simonsoft.cms.xmlsource.transform.TransformerServiceFactory;
@@ -82,6 +83,19 @@ public class XmlIndexingHandlersProducer {
 		functions.add(new WithPegRev());
 		functions.add(new GetLogicalId());
 		return new SaxonConfiguration(functions).get();
+	}
+
+	@Produces
+	@Singleton
+	public XmlSourceReaderS9api createXmlReader(Processor processor) {
+		return new XmlSourceReaderS9api(processor);
+	}
+
+	@Produces
+	@Singleton
+	public TransformerServiceFactory createTransformerFactory(Processor processor, XmlSourceReader reader,
+			TransformStylesheetSource stylesheets) {
+		return new TransformerServiceFactory(processor, reader, stylesheets);
 	}
 
 	@Produces
