@@ -5,24 +5,23 @@
  * Policy and setup: simonsoft-agents/docs/maven-versioning.md
  * Copy this file unchanged to the repository root. It needs no per-repo edits.
  *
- * Version policy (committed revision 4.1-SNAPSHOT):
- *   main / master            -> 4.1-SNAPSHOT,         verify + deploy
+ * Version policy (pom.xml revision 4.1-SNAPSHOT), implemented by the shared library
+ * simonsoft-agents (jenkins/library, step buildVersion.maven):
+ *   cms / main / master      -> 4.1-SNAPSHOT,         verify + deploy
  *   maintenance/4.0.x        -> 4.0-SNAPSHOT,         verify + deploy
  *   PR #123                  -> 4.1-PR123-SNAPSHOT,   verify + deploy
  *   tag v4.1.2               -> 4.1.2,                verify + deploy
  *   any other branch         -> 4.1-SNAPSHOT,         verify only
  *
- * Jenkins discovers only master/main, maintenance/MAJOR.MINOR.x, PRs and tags; the
+ * Jenkins discovers only cms/main/master, maintenance/MAJOR.MINOR.x, PRs and tags; the
  * verify-only case guards against a misconfigured discovery filter.
  *
  * The root POM must use Maven CI-friendly versioning:
  *   <version>${revision}</version>
  *   <properties><revision>4.1-SNAPSHOT</revision></properties>
  *
- * Maven runs once per build, inside withMaven so Jenkins records consumed
- * dependencies, produced artifacts, fingerprints, and the Pipeline Maven
- * dependency graph. Deploying builds run 'clean deploy -DdeployAtEnd=true': every
- * module is built and tested first, and nothing is uploaded unless all of them pass.
+ * Maven runs inside withMaven so Jenkins records consumed dependencies,
+ * produced artifacts, fingerprints, and the Pipeline Maven dependency graph.
  *
  * The post block reports Testcontainers containers that the build left running, in
  * the log and to Slack (Slack Notification plugin). It removes them where the node has
@@ -33,6 +32,10 @@
  * (Eclipse Temurin). It sets PATH and JAVA_HOME for each Maven run. A tools {}
  * block is not enough: withMaven then uses the node's own Java.
  */
+
+// Global Pipeline Library (Manage Jenkins -> System), see docs/maven-versioning.md.
+// Pin PR #17 for verification; use the default library version after it is merged.
+@Library('simonsoft-agents@d428fca9f74c443c59f61c964953aa487e311172') _
 
 pipeline {
     agent any
@@ -58,76 +61,20 @@ pipeline {
         stage('Determine version') {
             steps {
                 script {
-                    // Read the literal committed property. No Maven run: it would need
+                    // Read the literal revision property of pom.xml. No Maven run: it would need
                     // repository settings and is not part of the dependency graph.
-                    def committedVersion = readMavenPom(file: 'pom.xml').properties['revision']
+                    def pomRevision = readMavenPom(file: 'pom.xml').properties['revision']
 
-                    if (!(committedVersion ==~ /\d+\.\d+-SNAPSHOT/)) {
-                        error("Expected committed revision like 4.1-SNAPSHOT in pom.xml, got '${committedVersion}'")
-                    }
+                    // apply: env.BUILD_KIND, env.BUILD_VERSION and the display name.
+                    def version = buildVersion.apply(buildVersion.maven(pomRevision))
 
-                    def developmentLine = committedVersion.replaceFirst(/-SNAPSHOT$/, '')
-                    def buildKind
-                    def buildVersion
+                    // Only PR and tag builds override the pom.xml revision.
+                    env.MAVEN_REVISION_ARG = (version == pomRevision) ? '' : "-Drevision=${version}"
+                    // Preserve the module's single Maven invocation.
+                    env.MAVEN_GOALS = (env.BUILD_KIND == 'branch') ? 'clean verify' : 'clean deploy -DdeployAtEnd=true'
 
-                    if (env.TAG_NAME) {
-                        if (!(env.TAG_NAME ==~ /v\d+\.\d+\.\d+/)) {
-                            error("Release tag must match vMAJOR.MINOR.PATCH; got '${env.TAG_NAME}'")
-                        }
-
-                        def releaseVersion = env.TAG_NAME.substring(1)
-                        def parts = releaseVersion.tokenize('.')
-                        def releaseLine = "${parts[0]}.${parts[1]}"
-                        if (releaseLine != developmentLine) {
-                            error("Tag ${env.TAG_NAME} is for ${releaseLine}, but this source line is ${committedVersion}")
-                        }
-
-                        buildKind = 'release'
-                        buildVersion = releaseVersion
-                    } else if (env.CHANGE_ID) {
-                        buildKind = 'pull-request'
-                        buildVersion = "${developmentLine}-PR${env.CHANGE_ID}-SNAPSHOT"
-                    } else if (env.BRANCH_NAME in ['main', 'master']) {
-                        buildKind = 'integration'
-                        buildVersion = committedVersion
-                    } else if (env.BRANCH_NAME ==~ /maintenance\/\d+\.\d+\.x/) {
-                        // A maintenance branch publishes its own line's SNAPSHOT only.
-                        def branchLine = env.BRANCH_NAME.replaceFirst(/^maintenance\//, '').replaceFirst(/\.x$/, '')
-                        if (branchLine != developmentLine) {
-                            error("Branch ${env.BRANCH_NAME} must declare revision ${branchLine}-SNAPSHOT, got ${committedVersion}")
-                        }
-                        buildKind = 'maintenance'
-                        buildVersion = committedVersion
-                    } else {
-                        buildKind = 'branch'
-                        buildVersion = committedVersion
-                    }
-
-                    env.BUILD_KIND = buildKind
-                    env.BUILD_VERSION = buildVersion
-                    // Only PR and tag builds override the committed revision.
-                    env.MAVEN_REVISION_ARG = (buildVersion == committedVersion) ? '' : "-Drevision=${buildVersion}"
-                    // One Maven run per build. deployAtEnd uploads only after every module
-                    // has passed, so a failing module publishes nothing.
-                    env.MAVEN_GOALS = (buildKind == 'branch') ? 'clean verify' : 'clean deploy -DdeployAtEnd=true'
-                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${buildVersion}"
-
-                    echo "Build kind: ${buildKind}"
-                    echo "Maven version: ${buildVersion}"
+                    testContainers.register()
                 }
-
-                // Register this build as active on the node: start time and URL. The
-                // post block and the podman-reaper job use it to tell left-over
-                // test containers from containers that a running build still uses.
-                // Nodes without rootless Podman are skipped.
-                sh '''
-                    set +x
-                    dir=/run/user/$(id -u)/jenkins-active-builds
-                    if command -v podman > /dev/null && [ -d "/run/user/$(id -u)" ]; then
-                        mkdir -p "$dir"
-                        echo "$(date +%s) $BUILD_URL" > "$dir/$BUILD_TAG"
-                    fi
-                '''
             }
         }
 
@@ -143,82 +90,7 @@ pipeline {
     post {
         always {
             script {
-                // Ryuk may still be cleaning up after Maven exits. Allow normal cleanup
-                // to finish before reporting containers created since this build started
-                // as leftovers, unless another build was active on the node at the same time.
-                //
-                // The build removes its leftovers only when no other build is active and
-                // the node allows it with the file below (the EC2 builder image creates
-                // it). Elsewhere it only reports them, so this Jenkinsfile runs unchanged
-                // on the controller and on builders.
-                def report = sh(returnStdout: true, script: '''
-                    set +x
-                    rt=/run/user/$(id -u)
-                    dir=$rt/jenkins-active-builds
-                    own=$dir/$BUILD_TAG
-                    [ -f "$own" ] || exit 0
-                    start=$(cut -d' ' -f1 "$own")
-                    trap 'rm -f "$own"' EXIT
-                    export XDG_RUNTIME_DIR=$rt
-                    deadline=$(($(date +%s) + 30))
-                    while :; do
-                        ids=''
-                        running=$(podman ps -q --filter label=org.testcontainers=true)
-                        for id in $running; do
-                            # The container may stop between ps and inspect.
-                            created=$(podman inspect -f '{{.Created.Unix}}' "$id") || continue
-                            if [ "$created" -ge "$start" ]; then
-                                ids="$ids $id"
-                            fi
-                        done
-                        [ -z "$ids" ] && break
-                        [ "$(date +%s)" -ge "$deadline" ] && break
-                        sleep 2
-                    done
-                    for id in $ids; do
-                        echo "container $(podman inspect -f '{{.Name}} {{.ImageName}} created {{.Created}}' "$id" || echo "$id")"
-                    done
-                    others=0
-                    for f in "$dir"/*; do
-                        if [ "$f" != "$own" ] && [ -f "$f" ]; then
-                            echo "other $(cut -d' ' -f2- "$f")"
-                            others=1
-                        fi
-                    done
-                    if [ -n "$ids" ] && [ "$others" = 0 ] && [ -f /etc/jenkins-builder/remove-leftover-test-containers ]; then
-                        if podman rm -f $ids > /dev/null; then echo removed; else echo remove-failed; fi
-                    fi
-                ''').trim()
-
-                def leftovers = []
-                def others = []
-                def outcome = ''
-                for (line in report.readLines()) {
-                    if (line.startsWith('container ')) {
-                        leftovers << line.substring('container '.length())
-                    } else if (line.startsWith('other ')) {
-                        others << line.substring('other '.length())
-                    } else if (line in ['removed', 'remove-failed']) {
-                        outcome = line
-                    }
-                }
-
-                if (leftovers) {
-                    def owner = others ?
-                        "this build or a build that ran at the same time:\n${others.join('\n')}" :
-                        'this build'
-                    def action = outcome == 'removed' ? 'The build removed them.' :
-                        outcome == 'remove-failed' ? 'Removing them failed; remove them by hand.' :
-                        'They stay until the podman-reaper job removes them.'
-                    def message = "Test containers left running after <${env.BUILD_URL}|${env.JOB_NAME} #${env.BUILD_NUMBER}> " +
-                        "(${currentBuild.currentResult}), started by ${owner}\n" +
-                        leftovers.join('\n') + '\n' + action
-                    echo message
-                    slackSend(color: 'warning', message: message)
-                    if (!others) {
-                        unstable('Test containers were left running')
-                    }
-                }
+                testContainers.reportLeftovers()
             }
         }
     }
