@@ -62,9 +62,12 @@ import se.simonsoft.cms.indexing.xml.solr.XmlIndexWriterSolrj;
 import se.simonsoft.cms.item.CmsItemPath;
 import se.simonsoft.cms.item.CmsRepository;
 import se.simonsoft.cms.item.RepoRevision;
+import se.simonsoft.cms.item.commit.CmsPatchset;
+import se.simonsoft.cms.item.commit.FileCopy;
 import se.simonsoft.cms.item.events.change.CmsChangesetItem;
 import se.simonsoft.cms.item.indexing.IdStrategy;
 import se.simonsoft.svn.runtime.RepoId;
+import se.simonsoft.svn.runtime.SvnCommit;
 import se.simonsoft.svn.runtime.SvnConnectionConfig;
 import se.simonsoft.svn.runtime.SvnDataset;
 import se.simonsoft.svn.runtime.SvnRevisionAvailableEvent;
@@ -98,6 +101,9 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 	Instance<SVNRepository> repositories;
 
 	@Inject
+	SvnCommit svnCommit;
+
+	@Inject
 	@RepoId
 	Instance<String> repoIds;
 
@@ -123,6 +129,26 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 
 	@Inject
 	XmlIndexWriter xmlIndexWriter;
+
+	@Test
+	@ActivateRequestContext
+	public void testMoveRevisionPropertyOverridesCopy() throws Exception {
+		QuarkusMock.installMockForType(TINY_INLINE_DATASET, SvnDataset.class);
+		QuarkusMock.installMockForType(new CmsRepositoryName("tiny-inline"), CmsRepositoryName.class);
+
+		RepoRevision base = new RepoRevision(repositories.get().getLatestRevision(), null);
+		CmsPatchset copy = new CmsPatchset(cmsRepository, base);
+		copy.setHistoryMessage("Copy test1.xml with cms:operation=move");
+		copy.setRevisionProperty("cms:operation", "move");
+		copy.add(new FileCopy(new CmsItemPath("/test1.xml"), base, new CmsItemPath("/copy.xml")));
+		svnCommit.run(copy);
+
+		SolrDocument indexed = repositem.getById("cmshostname/svn/tiny-inline/copy.xml@0000000003");
+		assertNotNull("The copied file should be indexed at revision 3", indexed);
+		String sourceId = "cmshostname/svn/tiny-inline/test1.xml@0000000002";
+		assertEquals(sourceId, indexed.getFirstValue("rel_commit_previous_copy"));
+		assertEquals(sourceId, indexed.getFirstValue("rel_commit_previous_move"));
+	}
 
 	@Test
 	@ActivateRequestContext

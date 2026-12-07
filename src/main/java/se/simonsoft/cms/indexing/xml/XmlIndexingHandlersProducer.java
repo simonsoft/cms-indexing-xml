@@ -57,6 +57,7 @@ import se.simonsoft.cms.indexing.xml.solr.XmlIndexWriterSolrjBackground;
 import se.simonsoft.cms.item.CmsRepository;
 import se.simonsoft.cms.item.indexing.IdStrategy;
 import se.simonsoft.cms.item.inspection.CmsChangesetReader;
+import se.simonsoft.cms.item.inspection.CmsContentsReader;
 import se.simonsoft.cms.xmlsource.SaxonConfiguration;
 import se.simonsoft.cms.xmlsource.handler.XmlSourceReader;
 import se.simonsoft.cms.xmlsource.handler.s9api.XmlSourceReaderS9api;
@@ -175,6 +176,7 @@ public class XmlIndexingHandlersProducer {
 			@Named("reposxml") SolrClient reposxml,
 			CmsRepository repository,
 			CmsChangesetReader changesetReader,
+			CmsContentsReader contentsReader,
 			ItemContentBufferStrategy contentBufferStrategy,
 			ItemPropertiesBufferStrategy propertiesBufferStrategy,
 			HandlerXml handlerXml) {
@@ -190,6 +192,7 @@ public class XmlIndexingHandlersProducer {
 				handlers.add(new HandlerAbxDependencies(idStrategy));
 				HandlerAbxMasters abxMasters = new HandlerAbxMasters(idStrategy);
 				abxMasters.setCmsChangesetReader(changesetReader);
+				abxMasters.setCmsContentsReader(contentsReader);
 				handlers.add(abxMasters);
 				handlers.add(new HandlerReleaseLabel());
 				handlers.add(new HandlerPathareaFromProperties());
@@ -211,5 +214,19 @@ public class XmlIndexingHandlersProducer {
 		}
 		handlers.add(new MarkerXmlCommit(reposxml));
 		return handlers;
+	}
+
+	/** Retains the handler chain without revision-property lookup for existing direct callers. */
+	public Set<IndexingItemHandler> createIndexingItemHandlers(
+			IdStrategy idStrategy,
+			SolrClient repositem,
+			SolrClient reposxml,
+			CmsRepository repository,
+			CmsChangesetReader changesetReader,
+			ItemContentBufferStrategy contentBufferStrategy,
+			ItemPropertiesBufferStrategy propertiesBufferStrategy,
+			HandlerXml handlerXml) {
+		return createIndexingItemHandlers(idStrategy, repositem, reposxml, repository, changesetReader,
+				null, contentBufferStrategy, propertiesBufferStrategy, handlerXml);
 	}
 }
