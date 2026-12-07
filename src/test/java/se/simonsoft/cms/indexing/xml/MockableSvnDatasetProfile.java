@@ -19,10 +19,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.apache.solr.client.solrj.SolrClient;
+
 import io.quarkus.test.junit.QuarkusTestProfile;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Alternative;
 import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Named;
+import se.repos.indexing.IndexAdmin;
+import se.repos.indexing.repository.IndexAdminPerRepositoryRepositem;
+import se.simonsoft.cms.item.CmsRepository;
+import se.simonsoft.cms.item.indexing.IdStrategy;
 import se.simonsoft.svn.runtime.RepoId;
 import se.simonsoft.svn.runtime.SvnDatasetProducer;
 
@@ -37,13 +44,13 @@ public class MockableSvnDatasetProfile implements QuarkusTestProfile {
 
 	@Override
 	public Set<Class<?>> getEnabledAlternatives() {
-		return Set.of(MockableDatasetRepoIdProducer.class);
+		return Set.of(MockableDatasetProducers.class);
 	}
 }
 
 @Alternative
 @RequestScoped
-class MockableDatasetRepoIdProducer {
+class MockableDatasetProducers {
 
 	// Tests sharing this profile reuse Dev Services but load their dataset into separate repositories.
 	private final String repoId = "test-" + UUID.randomUUID();
@@ -52,5 +59,15 @@ class MockableDatasetRepoIdProducer {
 	@RepoId
 	public String produceRepoId() {
 		return repoId;
+	}
+
+	// Each XML clear listener captures one repository ID, so keep its admin local to the request.
+	@Produces
+	@RequestScoped
+	public IndexAdmin produceIndexAdmin(CmsRepository repository, IdStrategy idStrategy,
+			@Named("repositem") SolrClient repositem, @Named("reposxml") SolrClient reposxml) {
+		IndexAdmin admin = new IndexAdminPerRepositoryRepositem(repository, idStrategy, repositem);
+		new IndexAdminXml(repository, idStrategy, reposxml).setIndexAdminCentral(admin);
+		return admin;
 	}
 }

@@ -46,6 +46,7 @@ import org.apache.solr.client.solrj.SolrQuery.ORDER;
 import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
+import org.apache.solr.common.SolrInputDocument;
 import org.junit.jupiter.api.Test;
 import org.tmatesoft.svn.core.SVNException;
 import org.tmatesoft.svn.core.SVNNodeKind;
@@ -54,6 +55,7 @@ import org.tmatesoft.svn.core.io.SVNRepository;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import se.repos.indexing.IndexAdmin;
 import se.repos.indexing.ReposIndexing;
 import se.repos.indexing.scheduling.IndexingSchedule;
 import se.repos.indexing.solrj.SolrCommit;
@@ -129,6 +131,9 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 
 	@Inject
 	XmlIndexWriter xmlIndexWriter;
+
+	@Inject
+	IndexAdmin indexAdmin;
 
 	@Test
 	@ActivateRequestContext
@@ -374,6 +379,36 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 
 		SolrDocumentList flagged = repositem.query(new SolrQuery("flag:hasxmlerror AND head:true")).getResults();
 		assertEquals("Should be flagged as error in repositem", 1, flagged.getNumFound());
+	}
+
+	@Test
+	@ActivateRequestContext
+	public void testClear() throws SolrServerException, IOException, SVNException {
+		QuarkusMock.installMockForType(TINY_INLINE_DATASET, SvnDataset.class);
+		QuarkusMock.installMockForType(new CmsRepositoryName("tiny-inline"), CmsRepositoryName.class);
+		assertEquals(2, repositories.get().getLatestRevision());
+
+		SolrQuery targetRepository = new SolrQuery("repoid:\"cmshostname/svn/tiny-inline\"");
+		assertEquals("Should have indexed the four XML elements", 4,
+				reposxml.query(targetRepository).getResults().getNumFound());
+
+		String otherRepoId = "cmshostname/svn/tiny-inline-other";
+		String otherElementId = otherRepoId + "/test1.xml@0000000002|00000001";
+		SolrInputDocument otherElement = new SolrInputDocument();
+		otherElement.setField("id", otherElementId);
+		otherElement.setField("repoid", otherRepoId);
+		otherElement.setField("treelocation", "1");
+		reposxml.add(otherElement);
+		reposxml.commit();
+		assertNotNull("Should have indexed the other repository's element", reposxml.getById(otherElementId));
+
+		indexAdmin.clear();
+		assertEquals("Should have removed all XML for tiny-inline", 0,
+				reposxml.query(targetRepository).getResults().getNumFound());
+		assertNotNull("Should preserve the other repository's element", reposxml.getById(otherElementId));
+
+		indexAdmin.clear();
+		assertNotNull("Clearing again should preserve the other repository's element", reposxml.getById(otherElementId));
 	}
 
 	@Test
