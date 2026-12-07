@@ -35,7 +35,7 @@
 
 // Global Pipeline Library (Manage Jenkins -> System), see docs/maven-versioning.md.
 // Pin PR #17 for verification; use the default library version after it is merged.
-@Library('simonsoft-agents@d428fca9f74c443c59f61c964953aa487e311172') _
+@Library('simonsoft-agents@f5dec09362bb5258371c68f21fdaaceb55341d31') _
 
 pipeline {
     agent any
