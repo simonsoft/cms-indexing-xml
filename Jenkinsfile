@@ -34,8 +34,7 @@
  */
 
 // Global Pipeline Library (Manage Jenkins -> System), see docs/maven-versioning.md.
-// Pin PR #17 for verification; use the default library version after it is merged.
-@Library('simonsoft-agents@f5dec09362bb5258371c68f21fdaaceb55341d31') _
+@Library('simonsoft-agents') _
 
 pipeline {
     agent any
@@ -70,18 +69,29 @@ pipeline {
 
                     // Only PR and tag builds override the pom.xml revision.
                     env.MAVEN_REVISION_ARG = (version == pomRevision) ? '' : "-Drevision=${version}"
-                    // Preserve the module's single Maven invocation.
-                    env.MAVEN_GOALS = (env.BUILD_KIND == 'branch') ? 'clean verify' : 'clean deploy -DdeployAtEnd=true'
 
                     testContainers.register()
                 }
             }
         }
 
-        stage('Build') {
+        stage('Verify') {
             steps {
                 withMaven(maven: env.MAVEN_TOOL, jdk: env.JDK_TOOL, traceability: true) {
-                    sh 'mvn ${MAVEN_REVISION_ARG} ${MAVEN_GOALS}'
+                    sh 'mvn ${MAVEN_REVISION_ARG} clean verify'
+                }
+            }
+        }
+
+        stage('Deploy Maven artifacts') {
+            when {
+                expression { env.BUILD_KIND != 'branch' }
+            }
+            steps {
+                withMaven(maven: env.MAVEN_TOOL, jdk: env.JDK_TOOL, traceability: true) {
+                    // Verify has already run. Maven still executes the lifecycle needed
+                    // for deploy, but tests are not run a second time.
+                    sh 'mvn ${MAVEN_REVISION_ARG} -DskipTests deploy'
                 }
             }
         }
