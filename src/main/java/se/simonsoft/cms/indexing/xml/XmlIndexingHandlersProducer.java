@@ -162,6 +162,7 @@ public class XmlIndexingHandlersProducer {
 		fieldExtractions.add(xslPipeline);
 		fieldExtractions.add(new XmlIndexRidDuplicateDetection());
 		fieldExtractions.add(new IndexFieldDeletionsToSaveSpace());
+		// TODO: Re-enable content references.
 		fieldExtractions.add(releaseReuseChecksum);
 		return fieldExtractions;
 	}
