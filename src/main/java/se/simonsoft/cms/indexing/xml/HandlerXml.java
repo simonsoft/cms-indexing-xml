@@ -287,6 +287,8 @@ public class HandlerXml implements IndexingItemHandler {
 			throw new IndexingHandlerException(msg, e);
 		} catch (RuntimeException e) {
 			failure = e;
+			// A failed HEAD lookup must leave the revision incomplete for retry.
+			guard.rethrowLookupFailure();
 			// Future proposal (CMS-1892): rethrow unexpected RuntimeException unchanged so
 			// failed Solr writes are not accepted as text_error via IndexingHandlerException.
 			// This would also abort on unexpected transformation failures; decide which

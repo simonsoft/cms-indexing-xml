@@ -23,6 +23,7 @@ public final class XmlIndexingGuard {
 
     private final BooleanSupplier headCheck;
     private boolean current = true;
+    private RuntimeException lookupFailure;
 
     /**
      * The caller supplies a live SVN check for this item and revision. It may run on
@@ -36,9 +37,22 @@ public final class XmlIndexingGuard {
 
     public synchronized boolean isCurrent() {
         if (current) {
-            current = headCheck.getAsBoolean();
+            try {
+                current = headCheck.getAsBoolean();
+            } catch (RuntimeException e) {
+                current = false;
+                lookupFailure = e;
+            }
         }
+        rethrowLookupFailure();
         return current;
+    }
+
+    // Keep the original failure even when a background batch wraps it in an executor exception.
+    synchronized void rethrowLookupFailure() {
+        if (lookupFailure != null) {
+            throw lookupFailure;
+        }
     }
 
     public void check() {

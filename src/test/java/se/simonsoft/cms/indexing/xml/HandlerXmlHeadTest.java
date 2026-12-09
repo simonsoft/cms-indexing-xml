@@ -21,7 +21,9 @@ import static org.mockito.Mockito.*;
 import java.io.ByteArrayInputStream;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
+import org.apache.solr.client.solrj.SolrClient;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.InOrder;
@@ -31,10 +33,12 @@ import se.repos.indexing.IndexingHandlerException;
 import se.repos.indexing.item.IndexingItemProgress;
 import se.repos.indexing.twophases.IndexingDocIncrementalSolrj;
 import se.simonsoft.cms.indexing.xml.fields.XmlIndexFieldXslPipeline;
+import se.simonsoft.cms.indexing.xml.solr.XmlIndexWriterSolrjBackground;
 import se.simonsoft.cms.item.CmsItemPath;
 import se.simonsoft.cms.item.CmsRepository;
 import se.simonsoft.cms.item.RepoRevision;
 import se.simonsoft.cms.item.events.change.CmsChangesetItem;
+import se.simonsoft.cms.item.info.CmsConnectionException;
 import se.simonsoft.cms.xmlsource.handler.s9api.XmlSourceReaderS9api;
 import se.simonsoft.cms.xmlsource.handler.s9api.XmlSourceDocumentS9api;
 import se.simonsoft.cms.xmlsource.transform.TransformerService;
@@ -145,6 +149,34 @@ public class HandlerXmlHeadTest {
         assertSame(failure, assertThrows(IllegalStateException.class,
                 () -> handler.handle(progress, () -> { throw failure; })));
         verifyNoInteractions(writer, normalize, pipeline);
+    }
+
+    @Test
+    public void failedHeadRecheckAfterReadFailsTheRevision() {
+        CmsConnectionException failure = new CmsConnectionException("SVN unavailable", null);
+        BooleanSupplier head = mock(BooleanSupplier.class);
+        when(head.getAsBoolean()).thenReturn(true).thenThrow(failure);
+
+        assertSame(failure, assertThrows(CmsConnectionException.class, () -> handler.handle(progress, head)));
+        verifyNoInteractions(writer, normalize, pipeline);
+    }
+
+    @Test
+    public void failedBackgroundHeadCheckFailsTheRevisionAfterCleanup() {
+        SolrClient solr = mock(SolrClient.class);
+        XmlIndexWriter background = new XmlIndexWriterSolrjBackground(solr);
+        when(writer.get(any(XmlIndexingGuard.class))).thenAnswer(call -> background.get(call.getArgument(0)));
+        Thread caller = Thread.currentThread();
+        CmsConnectionException failure = new CmsConnectionException("SVN unavailable", null);
+
+        assertSame(failure, assertThrows(CmsConnectionException.class, () -> handler.handle(progress, () -> {
+            if (Thread.currentThread() != caller) {
+                throw failure;
+            }
+            return true;
+        })));
+        verifyNoInteractions(solr);
+        verify(writer).deleteRevision(repository, item, revision);
     }
 
     @Test
