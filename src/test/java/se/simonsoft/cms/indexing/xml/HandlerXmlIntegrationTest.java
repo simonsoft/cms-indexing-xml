@@ -67,7 +67,6 @@ import se.simonsoft.cms.item.RepoRevision;
 import se.simonsoft.cms.item.commit.CmsPatchset;
 import se.simonsoft.cms.item.commit.FileCopy;
 import se.simonsoft.cms.item.events.change.CmsChangesetItem;
-import se.simonsoft.cms.item.indexing.IdStrategy;
 import se.simonsoft.svn.runtime.RepoId;
 import se.simonsoft.svn.runtime.SvnCommit;
 import se.simonsoft.svn.runtime.SvnConnectionConfig;
@@ -125,9 +124,6 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 
 	@Inject
 	CmsRepository cmsRepository;
-
-	@Inject
-	IdStrategy idStrategy;
 
 	@Inject
 	XmlIndexWriter xmlIndexWriter;
@@ -265,12 +261,13 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 	@ActivateRequestContext
 	public void testTinyRidDuplicate() throws Exception {
 		QuarkusMock.installMockForType(RID_DUPLICATE_DATASET, SvnDataset.class);
+		QuarkusMock.installMockForType(new CmsRepositoryName("tiny-ridduplicate"), CmsRepositoryName.class);
 
 		assertEquals(2, repositories.get().getLatestRevision());
 
 		SolrDocumentList x1 = reposxml.query(new SolrQuery("pathname:test1.xml").addSort("treelocation", ORDER.asc)).getResults();
 		assertEquals("Should index all elements", 5, x1.getNumFound());
-		assertEquals("should get 'repoid' from repositem", idStrategy.getIdRepository(cmsRepository),
+		assertEquals("should get 'repoid' from repositem", "cmshostname/svn/tiny-ridduplicate",
 				x1.get(0).getFieldValue("repoid"));
 
 		SolrDocumentList flagged = repositem.query(new SolrQuery("pathname:test1.xml AND flag:hasxml AND head:true")).getResults();
@@ -297,12 +294,13 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 	@ActivateRequestContext
 	public void testTinyRidDuplicateTsuppress() throws Exception {
 		QuarkusMock.installMockForType(RID_DUPLICATE_DATASET, SvnDataset.class);
+		QuarkusMock.installMockForType(new CmsRepositoryName("tiny-ridduplicate"), CmsRepositoryName.class);
 
 		assertEquals(2, repositories.get().getLatestRevision());
 
 		SolrDocumentList x1 = reposxml.query(new SolrQuery("pathname:test1-tsuppress.xml").addSort("treelocation", ORDER.asc)).getResults();
 		assertEquals("Should index all elements", 5, x1.getNumFound());
-		assertEquals("should get 'repoid' from repositem", idStrategy.getIdRepository(cmsRepository),
+		assertEquals("should get 'repoid' from repositem", "cmshostname/svn/tiny-ridduplicate",
 				x1.get(0).getFieldValue("repoid"));
 
 		SolrDocumentList flagged = repositem.query(new SolrQuery("pathname:test1-tsuppress.xml AND flag:hasxml AND head:true")).getResults();
@@ -324,14 +322,15 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 	@ActivateRequestContext
 	public void testNextRevisionDeletesElement() throws Exception {
 		QuarkusMock.installMockForType(TINY_INLINE_DATASET, SvnDataset.class);
+		QuarkusMock.installMockForType(new CmsRepositoryName("tiny-inline"), CmsRepositoryName.class);
 
 		assertEquals(2, repositories.get().getLatestRevision());
 
 		SolrDocumentList x1 = reposxml.query(new SolrQuery("*:*").setSort("treelocation", ORDER.asc)).getResults();
 		assertEquals(4, x1.getNumFound());
-		assertEquals("should get 'repoid' from repositem", idStrategy.getIdRepository(cmsRepository),
+		assertEquals("should get 'repoid' from repositem", "cmshostname/svn/tiny-inline",
 				x1.get(0).getFieldValue("repoid"));
-		assertEquals("should get 'pathfull' from repositem", cmsRepository.getPath() + "/test1.xml",
+		assertEquals("should get 'pathfull' from repositem", "/svn/tiny-inline/test1.xml",
 				x1.get(0).getFieldValue("pathfull"));
 
 		SolrDocumentList flagged = repositem.query(new SolrQuery("flag:hasxml AND head:true")).getResults();
@@ -339,13 +338,11 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 				flagged.getNumFound());
 
 		// Basic tests related to the deletePath implementation (avoiding the use of deleteByQuery due to performance).
-		String idBase = idStrategy.getId(cmsRepository, new RepoRevision(2, null), new CmsItemPath("/test1.xml")) + "|";
-		SolrDocument idDocument = x1.stream()
-				.filter(document -> (idBase + "00000002").equals(document.getFieldValue("id")))
-				.findFirst().orElseThrow();
-		String idReposxml = (String) idDocument.getFieldValue("id");
-		assertEquals("reposxml id format is vital for delete", idBase + "00000002", idReposxml);
-		assertEquals("remove the element part of id", idBase, XmlIndexWriterSolrj.getIdBase(idDocument, null));
+		SolrDocument firstChild = x1.get(1);
+		assertEquals("reposxml id format is vital for delete", "cmshostname/svn/tiny-inline/test1.xml@0000000002|00000002",
+				firstChild.getFieldValue("id"));
+		assertEquals("remove the element part of id", "cmshostname/svn/tiny-inline/test1.xml@0000000002|",
+				XmlIndexWriterSolrj.getIdBase(firstChild, null));
 
 		// TODO delete one of the elements and make sure it is not there after indexing next revision, would indicate reliance on id overwrite
 
@@ -415,6 +412,7 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 	@ActivateRequestContext
 	public void testJoin() throws SolrServerException, IOException, SVNException {
 		QuarkusMock.installMockForType(TINY_INLINE_DATASET, SvnDataset.class);
+		QuarkusMock.installMockForType(new CmsRepositoryName("tiny-inline"), CmsRepositoryName.class);
 
 		assertEquals(2, repositories.get().getLatestRevision());
 
@@ -430,13 +428,11 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 		SolrDocumentList j3 = reposxml.query(new SolrQuery("{!join from=id_p to=id}name:inline")).getResults();
 		assertEquals("all elements that have a child which is an <inline/>, got " + j3, 1, j3.getNumFound());
 		assertEquals("elem", j3.get(0).getFieldValue("name"));
-		String expectedElementId = idStrategy.getId(cmsRepository, new RepoRevision(2, null),
-				new CmsItemPath("/test1.xml")) + "|00000003";
-		assertEquals(expectedElementId, j3.get(0).getFieldValue("id"));
+		assertEquals("cmshostname/svn/tiny-inline/test1.xml@0000000002|00000003", j3.get(0).getFieldValue("id"));
 
 		SolrDocumentList j4 = reposxml.query(new SolrQuery("name:elem AND {!join from=id_p to=id}*:*")).getResults();
 		assertEquals("all elements that are an elem and have a child, got " + j4, 1, j4.getNumFound());
-		assertEquals(expectedElementId, j4.get(0).getFieldValue("id"));
+		assertEquals("cmshostname/svn/tiny-inline/test1.xml@0000000002|00000003", j4.get(0).getFieldValue("id"));
 
 		SolrDocumentList j5 = reposxml.query(new SolrQuery("{!join from=id_p to=id}(name:elem OR name:inline)")).getResults();
 		assertEquals("all elements that have a child which is either <elem/> or <inline/>" + j5, 2, j5.getNumFound());
