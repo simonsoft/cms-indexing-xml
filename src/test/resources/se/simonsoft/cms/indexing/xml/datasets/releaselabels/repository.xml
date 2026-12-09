@@ -115,6 +115,8 @@
          </commit>
          <properties/>
       </entry><!-- Release labels covered by this dataset: 2 10 b ab B AB AB-beta AB.1 -->
+      <!-- SVN replays these files under the existing R001 folder at r8.
+           Distinct filenames keep b/B and ab/AB from colliding while preserving the label values. -->
       <entry kind="file" contentpath="/R001.xml">
          <name>tms/release/R001/xml/Docs/2.xml</name>
          <size>1362</size>

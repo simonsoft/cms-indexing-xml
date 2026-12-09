@@ -42,6 +42,7 @@
             <property name="abxconfig:TranslationPath">/*/lang</property>
          </properties>
       </entry>
+      <!-- SVN replays the release at r8 and the translation at r9. Their parent folders must exist by then. -->
       <entry kind="dir">
          <name>tms</name>
          <commit revision="8">
