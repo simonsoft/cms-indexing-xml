@@ -144,6 +144,51 @@ public class HandlerXmlHeadTest {
     }
 
     @Test
+    public void abortFailureAfterRejectedBatchPreventsDeletionAndFailsTheRevision() {
+        IllegalStateException batch = new IllegalStateException("Solr batch failed");
+        IllegalStateException abort = new IllegalStateException("writer did not terminate");
+        doThrow(batch).when(session).end();
+        doThrow(abort).when(session).abort();
+
+        assertSame(abort, assertThrows(IllegalStateException.class, () -> handler.handle(progress, current::get)));
+        assertArrayEquals(new Throwable[] {batch}, abort.getSuppressed());
+        verify(writer, never()).deleteRevision(any(), any(), any());
+    }
+
+    @Test
+    public void failedDeletionAfterRejectedBatchFailsTheRevision() {
+        IllegalStateException batch = new IllegalStateException("Solr batch failed");
+        IllegalStateException cleanup = new IllegalStateException("delete failed");
+        doThrow(batch).when(session).end();
+        doThrow(cleanup).when(writer).deleteRevision(repository, item, revision);
+
+        assertSame(cleanup, assertThrows(IllegalStateException.class, () -> handler.handle(progress, current::get)));
+        assertArrayEquals(new Throwable[] {batch}, cleanup.getSuppressed());
+        assertAbortBeforeCleanup();
+    }
+
+    @Test
+    public void cleanupCannotBeReportedAsAContentError() {
+        IndexingHandlerException cleanup = new IndexingHandlerException("delete failed");
+        doThrow(new IndexingHandlerException("invalid content")).when(session).end();
+        doThrow(cleanup).when(writer).deleteRevision(repository, item, revision);
+
+        assertSame(cleanup, assertThrows(IllegalStateException.class,
+                () -> handler.handle(progress, current::get)).getCause());
+    }
+
+    @Test
+    public void cleanupFailurePreservesFatalError() {
+        Error fatal = new OutOfMemoryError("simulated heap exhaustion");
+        IllegalStateException cleanup = new IllegalStateException("delete failed");
+        doThrow(fatal).when(session).end();
+        doThrow(cleanup).when(writer).deleteRevision(repository, item, revision);
+
+        assertSame(fatal, assertThrows(OutOfMemoryError.class, () -> handler.handle(progress, current::get)));
+        assertArrayEquals(new Throwable[] {cleanup}, fatal.getSuppressed());
+    }
+
+    @Test
     public void lookupFailureIsNotTreatedAsAnObsoleteItem() {
         IllegalStateException failure = new IllegalStateException("SVN unavailable");
         assertSame(failure, assertThrows(IllegalStateException.class,

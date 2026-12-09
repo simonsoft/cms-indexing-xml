@@ -319,14 +319,18 @@ public class HandlerXml implements IndexingItemHandler {
 						indexWriter.deleteRevision(progress.getRepository(), c, progress.getRevision());
 					}
 				} catch (RuntimeException | Error cleanupFailure) {
-					// Future proposal: propagate cleanupFailure with the original failure suppressed,
-					// so an accepted content error cannot hide failed cleanup and allow completion.
-					// Keep the current suppression order until that policy is agreed.
-					if (failure != null) {
-						failure.addSuppressed(cleanupFailure);
-					} else {
-						throw cleanupFailure;
+					// A content error may be recorded as text_error only after successful cleanup.
+					if (failure != null && failure != cleanupFailure) {
+						if (failure instanceof Error fatal) {
+							fatal.addSuppressed(cleanupFailure);
+							throw fatal;
+						}
+						cleanupFailure.addSuppressed(failure);
 					}
+					if (cleanupFailure instanceof IndexingHandlerException) {
+						throw new IllegalStateException("Failed to clean up XML indexing", cleanupFailure);
+					}
+					throw cleanupFailure;
 				}
 			}
 		}
