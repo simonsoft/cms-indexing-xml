@@ -27,9 +27,6 @@
 	<properties>
 		<revision>0.40-SNAPSHOT</revision>
 		<solr-version>9.6.1</solr-version>
-		
-		<quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
-		<quarkus.platform.group-id>io.quarkus</quarkus.platform.group-id>
 	</properties>
 	
 	<dependencyManagement>
@@ -108,14 +105,14 @@
 		<dependency>
 			<groupId>junit</groupId>
 			<artifactId>junit</artifactId>
-			<version>4.13.2</version>
+			<version>${junit-version}</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- logging backend for unit tests: log debug and above to console, no need for config file -->
 		<dependency>
 			<groupId>ch.qos.logback</groupId>
 			<artifactId>logback-classic</artifactId>
-			<version>1.5.38</version>
+			<version>${logback-version}</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
