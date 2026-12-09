@@ -199,6 +199,9 @@ public class HandlerXml implements IndexingItemHandler {
 		if (!guard.isCurrent()) {
 			logger.info("Suppressing reposxml indexing of later overwritten {} at {}", c.getPath(), progress.getRevision());
 			indexReposxml = false;
+		} else if (c.isAdd()) {
+			// A re-add can make the queued delete stale before it has removed the previous XML.
+			indexWriter.deletePath(progress.getRepository(), c, progress.getRevision(), guard);
 		}
 		// Don't index in reposxml if Finalized before configured timestamp (RID).
 		if (suppressRidBefore != null && !suppressRidBefore.isEmpty() && progress.getFields().containsKey(HandlerXmlRepositem.RID_PROP_FIELD_NAME) && suppressRidBefore.compareTo((String) progress.getFields().getFieldValue(HandlerXmlRepositem.RID_PROP_FIELD_NAME)) > 0) {

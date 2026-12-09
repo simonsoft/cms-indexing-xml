@@ -145,7 +145,9 @@ public class XmlIndexWriterSolrj implements Provider<XmlIndexAddSession>, XmlInd
 	public void deletePath(CmsRepository repository, CmsChangesetItem c, RepoRevision revision, XmlIndexingGuard guard) {
 		Objects.requireNonNull(guard);
 		SolrQuery query = getDeleteQuery(repository, c);
-		query.addFilterQuery("rev:[* TO " + revision.getNumber() + "]");
+		// Retrying an add must leave its own element IDs intact.
+		long maxRevision = c.isAdd() ? revision.getNumber() - 1 : revision.getNumber();
+		query.addFilterQuery("rev:[* TO " + maxRevision + "]");
 		deletePath(query, c, guard);
 	}
 
@@ -165,7 +167,9 @@ public class XmlIndexWriterSolrj implements Provider<XmlIndexAddSession>, XmlInd
 		long count = existing.getResults().getNumFound();
 		if (count == 0) {
 			// TODO: Consider adding placeholder item for overwritten items and deletePathByQuery().
-			logger.warn("No previous docs to delete (normal during batch indexing): {}", c);
+			if (!c.isAdd()) {
+				logger.warn("No previous docs to delete (normal during batch indexing): {}", c);
+			}
 			return;
 		}
 		

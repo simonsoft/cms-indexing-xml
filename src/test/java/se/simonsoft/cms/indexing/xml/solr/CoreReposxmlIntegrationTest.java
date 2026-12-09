@@ -110,6 +110,24 @@ public class CoreReposxmlIntegrationTest extends MockableSvnDatasetTest {
 	}
 
 	@Test
+	public void recreatedFileRetiresOnlyXmlOlderThanTheAdd() throws Exception {
+		// The r5 delete was already stale when processed. A retry of r6 must keep its own XML.
+		addRevision(4, "/repo/test.xml");
+		addRevision(6, "/repo/test.xml");
+		addRevision(7, "/repo/test.xml");
+		addRevision(4, "/other/test.xml");
+		reposxml.commit();
+
+		CmsChangesetItem added = item();
+		when(added.isAdd()).thenReturn(true);
+		new XmlIndexWriterSolrj(reposxml).deletePath(repository(), added, new RepoRevision(6, null),
+				new XmlIndexingGuard(() -> true));
+		reposxml.commit();
+		assertEquals(Set.of(6L, 7L), revisions("/repo/test.xml"));
+		assertEquals(Set.of(4L), revisions("/other/test.xml"));
+	}
+
+	@Test
 	public void staleDeleteLeavesAllRevisionsUntouched() throws Exception {
 		addRevision(1, "/repo/test.xml");
 		addRevision(3, "/repo/test.xml");

@@ -88,6 +88,15 @@ public class HandlerXmlHeadTest {
     }
 
     @Test
+    public void failedCleanupOnAddFailsBeforeWritingXml() {
+        IllegalStateException failure = new IllegalStateException("delete failed");
+        doThrow(failure).when(writer).deletePath(eq(repository), eq(item), eq(revision), any(XmlIndexingGuard.class));
+
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> handler.handle(progress, current::get)));
+        verify(writer, never()).get(any(XmlIndexingGuard.class));
+    }
+
+    @Test
     public void staleBeforeReadKeepsHistoricalMetadataWithoutXmlWrites() {
         current.set(false);
         handler.handle(progress, current::get);
@@ -104,7 +113,8 @@ public class HandlerXmlHeadTest {
         }).when(reader).read(any(java.io.InputStream.class));
         handler.handle(progress, current::get);
         assertMetadataOnly();
-        verifyNoInteractions(writer, normalize, pipeline);
+        verify(writer).deletePath(eq(repository), eq(item), eq(revision), any(XmlIndexingGuard.class));
+        verifyNoMoreInteractions(writer, normalize, pipeline);
     }
 
     @Test
@@ -203,7 +213,8 @@ public class HandlerXmlHeadTest {
         when(head.getAsBoolean()).thenReturn(true).thenThrow(failure);
 
         assertSame(failure, assertThrows(CmsConnectionException.class, () -> handler.handle(progress, head)));
-        verifyNoInteractions(writer, normalize, pipeline);
+        verify(writer).deletePath(eq(repository), eq(item), eq(revision), any(XmlIndexingGuard.class));
+        verifyNoMoreInteractions(writer, normalize, pipeline);
     }
 
     @Test
