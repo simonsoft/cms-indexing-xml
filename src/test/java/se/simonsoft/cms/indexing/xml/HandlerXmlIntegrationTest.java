@@ -38,9 +38,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 
-import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrQuery.ORDER;
 import org.apache.solr.client.solrj.SolrServerException;
@@ -116,18 +114,10 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 	SvnDatasetRevisionEvents events;
 
 	@Inject
-	@Named("repositem")
-	SolrClient repositem;
-
-	@Inject
-	@Named("reposxml")
-	SolrClient reposxml;
-
-	@Inject
 	CmsRepository cmsRepository;
 
 	@Inject
-	XmlIndexWriter xmlIndexWriter;
+	Instance<XmlIndexWriter> xmlIndexWriter;
 
 	@Inject
 	IndexAdmin indexAdmin;
@@ -357,7 +347,7 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 		assertEquals(4, xD.getNumFound());
 
 		// Test actual delete
-		xmlIndexWriter.deletePath(cmsRepository, c);
+		xmlIndexWriter.get().deletePath(cmsRepository, c);
 		new SolrCommit(reposxml, true).run();
 
 		SolrDocumentList xDeleted = reposxml.query(new SolrQuery("*:*")).getResults();

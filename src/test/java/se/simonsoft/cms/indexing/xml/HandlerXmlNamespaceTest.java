@@ -22,11 +22,9 @@ import static org.junit.Assert.assertNull;
 import jakarta.enterprise.context.control.ActivateRequestContext;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrQuery.ORDER;
-import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Test;
@@ -49,10 +47,6 @@ public class HandlerXmlNamespaceTest extends MockableSvnDatasetTest {
 
 	@Inject
 	Instance<SVNRepository> repositories;
-
-	@Inject
-	@Named("reposxml")
-	SolrClient reposxml;
 
 	@Test
 	@ActivateRequestContext

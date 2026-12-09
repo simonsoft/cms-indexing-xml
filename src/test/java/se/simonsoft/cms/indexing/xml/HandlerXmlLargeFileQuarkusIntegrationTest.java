@@ -26,9 +26,7 @@ import java.util.Map.Entry;
 import jakarta.enterprise.context.control.ActivateRequestContext;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 
-import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrQuery.ORDER;
 import org.apache.solr.common.SolrDocumentList;
@@ -68,10 +66,6 @@ public class HandlerXmlLargeFileQuarkusIntegrationTest extends MockableSvnDatase
 
 	@Inject
 	Instance<CmsChangesetReader> changesetReaders;
-
-	@Inject
-	@Named("reposxml")
-	SolrClient reposxml;
 
 	@Test
 	@ActivateRequestContext

@@ -23,18 +23,14 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Named;
-
-import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrInputDocument;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.junit.QuarkusTest;
+import se.simonsoft.cms.indexing.xml.MockableSvnDatasetTest;
 import se.simonsoft.cms.indexing.xml.XmlIndexingGuard;
 import se.simonsoft.cms.item.CmsItemPath;
 import se.simonsoft.cms.item.CmsRepository;
@@ -47,16 +43,11 @@ import se.simonsoft.cms.item.events.change.CmsChangesetItem;
  * Create new test methods per integration case.
  */
 @QuarkusTest
-public class CoreReposxmlIntegrationTest {
+public class CoreReposxmlIntegrationTest extends MockableSvnDatasetTest {
 
-	@Inject
-	@Named("reposxml")
-	SolrClient reposxml;
-
-	@AfterEach
-	public void clearIndex() throws SolrServerException, IOException {
-		reposxml.deleteByQuery("*:*");
-		reposxml.commit();
+	@Override
+	protected boolean usesSvnDataset() {
+		return false;
 	}
 
 	@Test

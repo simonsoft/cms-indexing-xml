@@ -24,9 +24,7 @@ import java.util.List;
 import jakarta.enterprise.context.control.ActivateRequestContext;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 
-import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
@@ -48,10 +46,6 @@ public class HandlerXmlMetadataTest extends MockableSvnDatasetTest {
 	@Inject
 	Instance<SVNRepository> repositories;
 
-	@Inject
-	@Named("repositem")
-	SolrClient repositem;
-	
 	@Test
 	@ActivateRequestContext
 	public void testMetadataBookmap() throws Exception {

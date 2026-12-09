@@ -15,31 +15,75 @@
  */
 package se.simonsoft.cms.indexing.xml;
 
+import static org.junit.Assert.assertTrue;
+
 import java.io.IOException;
 
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 
 import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrServerException;
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
-/** Clears the shared Solr Dev Service cores after each dataset test. */
+import io.quarkus.test.common.DevServicesContext;
+
+/** Only write to the services started for this test run. */
 public abstract class MockableSvnDatasetTest {
+
+	private DevServicesContext devServices;
 
 	@Inject
 	@Named("repositem")
-	SolrClient cleanupRepositem;
+	Instance<SolrClient> repositemClient;
 
 	@Inject
 	@Named("reposxml")
-	SolrClient cleanupReposxml;
+	Instance<SolrClient> reposxmlClient;
+
+	protected SolrClient repositem;
+	protected SolrClient reposxml;
+
+	protected boolean usesSvnDataset() {
+		return true;
+	}
+
+	@BeforeEach
+	protected void requireManagedServices() {
+		repositem = null;
+		reposxml = null;
+		requireManagedProperty("quarkus.solr.clients.reposxml.url");
+		if (usesSvnDataset()) {
+			requireManagedProperty("quarkus.solr.clients.repositem.url");
+			requireManagedProperty("quarkus.svn.hostname");
+			requireManagedProperty("quarkus.svn.port");
+			// Creating either client pings its core, so check all endpoints first.
+			repositem = repositemClient.get();
+		}
+		reposxml = reposxmlClient.get();
+	}
+
+	private void requireManagedProperty(String property) {
+		String managed = devServices.devServicesProperties().get(property);
+		assertTrue("No Dev Services-owned value for " + property, managed != null && !managed.isBlank());
+		String configured = ConfigProvider.getConfig().getValue(property, String.class);
+		assertTrue("Configured value differs from Dev Services for " + property, managed.equals(configured));
+	}
 
 	@AfterEach
 	public void clearIndexes() throws SolrServerException, IOException {
-		cleanupRepositem.deleteByQuery("*:*");
-		cleanupRepositem.commit();
-		cleanupReposxml.deleteByQuery("*:*");
-		cleanupReposxml.commit();
+		// JUnit also runs teardown when setup fails.
+		if (reposxml == null) {
+			return;
+		}
+		if (repositem != null) {
+			repositem.deleteByQuery("*:*");
+			repositem.commit();
+		}
+		reposxml.deleteByQuery("*:*");
+		reposxml.commit();
 	}
 }

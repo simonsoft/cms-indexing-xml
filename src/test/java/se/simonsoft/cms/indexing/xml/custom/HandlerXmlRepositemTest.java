@@ -25,10 +25,8 @@ import java.util.Collection;
 import jakarta.enterprise.context.control.ActivateRequestContext;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 
 import org.apache.solr.client.solrj.SolrQuery;
-import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Test;
 import org.tmatesoft.svn.core.io.SVNRepository;
@@ -52,10 +50,6 @@ public class HandlerXmlRepositemTest extends MockableSvnDatasetTest {
 
 	@Inject
 	Instance<SVNRepository> repositories;
-
-	@Inject
-	@Named("repositem")
-	SolrClient repositem;
 
 	@Test
 	@ActivateRequestContext
