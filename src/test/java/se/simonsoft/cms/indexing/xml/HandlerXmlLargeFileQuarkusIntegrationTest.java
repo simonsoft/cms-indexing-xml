@@ -40,6 +40,7 @@ import io.quarkus.test.junit.TestProfile;
 import se.simonsoft.cms.item.CmsItemPath;
 import se.simonsoft.cms.item.RepoRevision;
 import se.simonsoft.cms.item.events.change.CmsChangeset;
+import se.simonsoft.cms.item.events.change.CmsChangesetItem;
 import se.simonsoft.cms.item.inspection.CmsChangesetReader;
 import se.simonsoft.svn.runtime.SvnDataset;
 
@@ -83,6 +84,11 @@ public class HandlerXmlLargeFileQuarkusIntegrationTest extends MockableSvnDatase
 			@Override
 			public CmsChangeset read(RepoRevision revision, RepoRevision referenceRevision) {
 				return changesetReader.read(revision, referenceRevision);
+			}
+
+			@Override
+			public boolean isOverwritten(RepoRevision revision, CmsChangesetItem item) {
+				return changesetReader.isOverwritten(revision, item);
 			}
 
 			@Override
