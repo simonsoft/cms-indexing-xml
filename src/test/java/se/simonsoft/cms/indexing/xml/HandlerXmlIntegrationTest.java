@@ -599,8 +599,10 @@ public class HandlerXmlIntegrationTest extends MockableSvnDatasetTest {
 		SolrDocumentList rlLegacy = repositem.query(new SolrQuery("patharea:release AND head:true").setSort("prop_abx.ReleaseLabel", ORDER.asc).setFields("*")).getResults();
 		assertEquals("no of releases", 8, rlLegacy.getNumFound());
 
-		// The legacy prop_* field lowercases sort keys. Lucene document IDs can break ties
-		// differently after reindexing, so only the order within each case pair may vary.
+		// The Legacy string based sorting
+		// NOTE: This field likely has case-normalization reversing the upper/lower order compared to ASCII.
+		// The prop_* type lowercases the sort key, so case variants tie and document order breaks the tie.
+		// Each case pair is therefore compared as a set.
 		Iterator<SolrDocument> itLegacy = rlLegacy.iterator();
 		assertEquals("10", itLegacy.next().getFieldValue("prop_abx.ReleaseLabel"));
 		assertEquals("2", itLegacy.next().getFieldValue("prop_abx.ReleaseLabel"));
