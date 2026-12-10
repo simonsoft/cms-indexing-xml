@@ -119,7 +119,7 @@
 		<dependency>
 			<groupId>se.simonsoft</groupId>
 			<artifactId>cms-backend-svnkit</artifactId>
-			<version>4.0-PR11-SNAPSHOT</version>
+			<version>4.0-SNAPSHOT</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
