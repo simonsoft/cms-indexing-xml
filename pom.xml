@@ -54,7 +54,7 @@
 		<dependency>
 			<groupId>se.simonsoft</groupId>
 			<artifactId>cms-item</artifactId>
-			<version>4.0-SNAPSHOT</version>
+			<version>4.0-PR74-SNAPSHOT</version>
 		</dependency>
 	
 		<dependency>
@@ -119,7 +119,7 @@
 		<dependency>
 			<groupId>se.simonsoft</groupId>
 			<artifactId>cms-backend-svnkit</artifactId>
-			<version>4.0-SNAPSHOT</version>
+			<version>4.0-PR13-SNAPSHOT</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
